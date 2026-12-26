@@ -1,0 +1,113 @@
+import { Direction } from '../core/types';
+
+export interface InputCallbacks {
+  onMove: (dir: Direction) => void;
+  onUndo: () => void;
+  onReset: () => void;
+}
+
+/**
+ * Attach keyboard (Arrow/WASD/Z/R) and touch swipe input handlers.
+ * Returns a cleanup function.
+ */
+export function attachPlayInput(
+  swipeTarget: HTMLElement,
+  callbacks: InputCallbacks,
+): () => void {
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    let dir: Direction | null = null;
+    switch (e.key) {
+      case 'ArrowUp':
+      case 'w':
+      case 'W':
+        dir = 'up';
+        break;
+      case 'ArrowDown':
+      case 's':
+      case 'S':
+        dir = 'down';
+        break;
+      case 'ArrowLeft':
+      case 'a':
+      case 'A':
+        dir = 'left';
+        break;
+      case 'ArrowRight':
+      case 'd':
+      case 'D':
+        dir = 'right';
+        break;
+      case 'z':
+      case 'Z':
+      case 'Backspace':
+        e.preventDefault();
+        callbacks.onUndo();
+        return;
+      case 'r':
+      case 'R':
+        e.preventDefault();
+        callbacks.onReset();
+        return;
+    }
+    if (dir) {
+      e.preventDefault();
+      callbacks.onMove(dir);
+    }
+  };
+
+  let touchActive = false;
+  let anchorX = 0;
+  let anchorY = 0;
+  const SWIPE_THRESHOLD = 28;
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Never hijack clicks on UI buttons or overlays
+    if ((e.target as HTMLElement | null)?.closest('button, .clear-overlay')) {
+      return;
+    }
+    touchActive = true;
+    anchorX = e.clientX;
+    anchorY = e.clientY;
+    try {
+      swipeTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if unsupported
+    }
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!touchActive) return;
+    const dx = e.clientX - anchorX;
+    const dy = e.clientY - anchorY;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    if (Math.max(absX, absY) < SWIPE_THRESHOLD) return;
+
+    const dir: Direction =
+      absX > absY ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+    callbacks.onMove(dir);
+    // Reset anchor for continuous fluid dragging on mobile
+    anchorX = e.clientX;
+    anchorY = e.clientY;
+  };
+
+  const onPointerUp = () => {
+    touchActive = false;
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  swipeTarget.addEventListener('pointerdown', onPointerDown);
+  swipeTarget.addEventListener('pointermove', onPointerMove);
+  swipeTarget.addEventListener('pointerup', onPointerUp);
+  swipeTarget.addEventListener('pointercancel', onPointerUp);
+
+  return () => {
+    window.removeEventListener('keydown', onKeyDown);
+    swipeTarget.removeEventListener('pointerdown', onPointerDown);
+    swipeTarget.removeEventListener('pointermove', onPointerMove);
+    swipeTarget.removeEventListener('pointerup', onPointerUp);
+    swipeTarget.removeEventListener('pointercancel', onPointerUp);
+  };
+}
