@@ -744,11 +744,15 @@ class StageEditorApp {
     btnPlayUndo.className = 'ed-btn';
     btnPlayUndo.textContent = '↩ Undo (Z)';
     btnPlayUndo.addEventListener('click', () => this.doPlayUndo());
+    const btnPlayRedo = document.createElement('button');
+    btnPlayRedo.className = 'ed-btn';
+    btnPlayRedo.textContent = '↪ Redo (Y)';
+    btnPlayRedo.addEventListener('click', () => this.doPlayRedo());
     const btnPlayReset = document.createElement('button');
     btnPlayReset.className = 'ed-btn';
     btnPlayReset.textContent = '↻ Reset (R)';
     btnPlayReset.addEventListener('click', () => this.doPlayReset());
-    this.playToolbarEl.append(btnPlayUndo, btnPlayReset);
+    this.playToolbarEl.append(btnPlayUndo, btnPlayRedo, btnPlayReset);
     canvasBar.append(this.canvasStatusEl, this.playToolbarEl);
 
     const canvasWrap = document.createElement('div');
@@ -1195,6 +1199,14 @@ class StageEditorApp {
     }
   }
 
+  private doPlayRedo(): void {
+    if (this.mode !== 'play' || !this.playHistory) return;
+    if (this.playHistory.redo()) {
+      this.anim.move = null;
+      this.updateCanvasStatus();
+    }
+  }
+
   private doPlayReset(): void {
     if (this.mode !== 'play' || !this.playHistory) return;
     this.stopPlayback();
@@ -1214,7 +1226,16 @@ class StageEditorApp {
     else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dir = 'down';
     else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dir = 'left';
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dir = 'right';
-    else if (e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') {
+    else if (e.key === 'z' || e.key === 'Z') {
+      e.preventDefault();
+      if (e.shiftKey) this.doPlayRedo();
+      else this.doPlayUndo();
+      return;
+    } else if (e.key === 'y' || e.key === 'Y') {
+      e.preventDefault();
+      this.doPlayRedo();
+      return;
+    } else if (e.key === 'Backspace') {
       e.preventDefault();
       this.doPlayUndo();
       return;

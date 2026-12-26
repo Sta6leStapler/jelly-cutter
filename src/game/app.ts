@@ -116,11 +116,14 @@ export class GameApp {
 
     container.appendChild(hero);
 
+    const actionsCol = document.createElement('div');
+    actionsCol.className = 'title-actions';
+
     const clearedCount = MAIN_STAGES.filter((s) => this.progress[s.id]?.cleared).length;
     const stats = document.createElement('div');
     stats.className = 'title-stats';
     stats.textContent = `クリア済みステージ：${clearedCount} / ${MAIN_STAGES.length}`;
-    container.appendChild(stats);
+    actionsCol.appendChild(stats);
 
     const menu = document.createElement('div');
     menu.className = 'title-menu';
@@ -143,7 +146,8 @@ export class GameApp {
 
     menu.appendChild(btnSelect);
     menu.appendChild(btnTutorial);
-    container.appendChild(menu);
+    actionsCol.appendChild(menu);
+    container.appendChild(actionsCol);
 
     this.root.appendChild(container);
 
@@ -424,9 +428,14 @@ export class GameApp {
 
     const ro = new ResizeObserver(() => drawPreview());
     ro.observe(canvasWrap);
+    const onResize = () => requestAnimationFrame(drawPreview);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
 
     this.cleanupScreen = () => {
       ro.disconnect();
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
     };
   }
 
@@ -482,6 +491,10 @@ export class GameApp {
     const shell = document.createElement('main');
     shell.className = 'play-shell';
 
+    // Main column (tutorial bars + board canvas) — sits on left in landscape, top in portrait
+    const mainCol = document.createElement('div');
+    mainCol.className = 'play-main-col';
+
     // Tutorial step selector bar
     if (ctxInfo.mode === 'tutorial') {
       const stepsBar = document.createElement('div');
@@ -500,7 +513,7 @@ export class GameApp {
         });
         stepsBar.appendChild(pill);
       });
-      shell.appendChild(stepsBar);
+      mainCol.appendChild(stepsBar);
     }
 
     // Tutorial explanation banner (hidden on normal stages)
@@ -517,7 +530,7 @@ export class GameApp {
       pTip.className = 'info-banner-tip';
       pTip.textContent = `💡 ${tut.tip}`;
       banner.appendChild(pTip);
-      shell.appendChild(banner);
+      mainCol.appendChild(banner);
     }
 
     // Board Canvas
@@ -526,19 +539,25 @@ export class GameApp {
     const canvas = document.createElement('canvas');
     canvas.className = 'game-canvas';
     boardArea.appendChild(canvas);
-    shell.appendChild(boardArea);
+    mainCol.appendChild(boardArea);
 
-    // Controls Dock (Undo, D-Pad, Reset)
+    shell.appendChild(mainCol);
+
+    // Controls Dock (Undo, Redo, D-Pad, Reset) — sits on bottom in portrait, right side in landscape
     const dock = document.createElement('div');
     dock.className = 'controls-dock';
 
     const leftDock = document.createElement('div');
-    leftDock.className = 'dock-side';
+    leftDock.className = 'dock-side dock-left';
     const btnUndo = document.createElement('button');
     btnUndo.className = 'btn btn-ghost';
     btnUndo.textContent = '↩ もどす';
     btnUndo.disabled = true;
-    leftDock.appendChild(btnUndo);
+    const btnRedo = document.createElement('button');
+    btnRedo.className = 'btn btn-ghost';
+    btnRedo.textContent = '↪ すすむ';
+    btnRedo.disabled = true;
+    leftDock.append(btnUndo, btnRedo);
 
     const dpad = document.createElement('div');
     dpad.className = 'dpad';
@@ -563,7 +582,7 @@ export class GameApp {
     dpad.appendChild(makePadBtn('dpad-down', '▼', 'down'));
 
     const rightDock = document.createElement('div');
-    rightDock.className = 'dock-side';
+    rightDock.className = 'dock-side dock-right';
     const btnReset = document.createElement('button');
     btnReset.className = 'btn btn-ghost';
     btnReset.textContent = '↻ リセット';
@@ -576,7 +595,8 @@ export class GameApp {
 
     const pcHint = document.createElement('div');
     pcHint.className = 'pc-hint';
-    pcHint.textContent = '操作：矢印 / WASD（スワイプ可） ・ Z：もどす ・ R：リセット';
+    pcHint.textContent =
+      '操作：矢印 / WASD（スワイプ可） ・ Z：もどす ・ Y：すすむ ・ R：リセット';
     shell.appendChild(pcHint);
 
     this.root.appendChild(shell);
@@ -584,6 +604,7 @@ export class GameApp {
     const syncHud = () => {
       movesPill.textContent = `${history.current.moves} 手`;
       btnUndo.disabled = !history.canUndo;
+      btnRedo.disabled = !history.canRedo;
     };
 
     const playEventsAudio = (events: readonly StepEvent[], cleared: boolean) => {
@@ -764,6 +785,24 @@ export class GameApp {
       }
     };
 
+    const handleRedo = () => {
+      if (clearOverlayShown) return;
+      const next = history.redo();
+      if (next) {
+        removeOverlays();
+        sound.playClick();
+        anim.move = null;
+        anim.blocked = null;
+        anim.falls = [];
+        syncHud();
+        if (next.failed) {
+          showFailOverlay();
+        } else if (next.cleared) {
+          showClearOverlay();
+        }
+      }
+    };
+
     const handleReset = () => {
       removeOverlays();
       history.reset();
@@ -776,12 +815,14 @@ export class GameApp {
     };
 
     btnUndo.addEventListener('click', handleUndo);
+    btnRedo.addEventListener('click', handleRedo);
     btnReset.addEventListener('click', handleReset);
 
     // Attach swipe input ONLY to the canvas so overlay buttons receive clicks cleanly
     const detachInput = attachPlayInput(canvas, {
       onMove: handleMove,
       onUndo: handleUndo,
+      onRedo: handleRedo,
       onReset: handleReset,
     });
 

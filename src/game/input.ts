@@ -3,6 +3,7 @@ import { Direction } from '../core/types';
 export interface InputCallbacks {
   onMove: (dir: Direction) => void;
   onUndo: () => void;
+  onRedo: () => void;
   onReset: () => void;
 }
 
@@ -15,7 +16,18 @@ export function attachPlayInput(
   callbacks: InputCallbacks,
 ): () => void {
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.altKey) return;
+    if (e.ctrlKey) {
+      if (e.key === 'y' || e.key === 'Y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z'))) {
+        e.preventDefault();
+        callbacks.onRedo();
+      } else if (e.key === 'z' || e.key === 'Z') {
+        e.preventDefault();
+        callbacks.onUndo();
+      }
+      return;
+    }
+
     let dir: Direction | null = null;
     switch (e.key) {
       case 'ArrowUp':
@@ -40,6 +52,15 @@ export function attachPlayInput(
         break;
       case 'z':
       case 'Z':
+        e.preventDefault();
+        if (e.shiftKey) callbacks.onRedo();
+        else callbacks.onUndo();
+        return;
+      case 'y':
+      case 'Y':
+        e.preventDefault();
+        callbacks.onRedo();
+        return;
       case 'Backspace':
         e.preventDefault();
         callbacks.onUndo();

@@ -384,16 +384,57 @@ export function renderGameState(
     const isDepleted = wz.remainingUses !== null && wz.remainingUses <= 0;
     const cellSet = new Set<number>(wz.cells.map((c) => cellIdx(c.x, c.y, map.width)));
     const theme = wz.color ? JELLY_THEMES[wz.color] : null;
-    const fill = isDepleted
-      ? 'rgba(148, 163, 184, 0.2)'
-      : theme
-        ? theme.warpFill
-        : BOARD_COLORS.anyWarpFill;
-    const stroke = isDepleted
-      ? '#94A3B8'
-      : theme
-        ? theme.warpStroke
-        : BOARD_COLORS.anyWarpStroke;
+    const isRainbow = !isDepleted && theme === null;
+
+    let fillStyle: string | CanvasGradient;
+    let strokeStyle: string | CanvasGradient;
+    const badgeFill = isDepleted ? '#94A3B8' : theme ? theme.warpStroke : '#2B2D42';
+
+    if (isRainbow) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const c of wz.cells) {
+        if (c.x < minX) minX = c.x;
+        if (c.x > maxX) maxX = c.x;
+        if (c.y < minY) minY = c.y;
+        if (c.y > maxY) maxY = c.y;
+      }
+      const gx0 = ox + minX * cs;
+      const gy0 = oy + minY * cs;
+      const gx1 = ox + (maxX + 1) * cs;
+      const gy1 = oy + (maxY + 1) * cs;
+      // Gentle animated hue shift across the rainbow spectrum
+      const hueBase = (time * 38) % 360;
+
+      const fGrad = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+      fGrad.addColorStop(0.0, `hsla(${(hueBase + 340) % 360}, 95%, 64%, 0.30)`);
+      fGrad.addColorStop(0.25, `hsla(${(hueBase + 42) % 360}, 95%, 56%, 0.30)`);
+      fGrad.addColorStop(0.5, `hsla(${(hueBase + 115) % 360}, 78%, 52%, 0.30)`);
+      fGrad.addColorStop(0.75, `hsla(${(hueBase + 195) % 360}, 92%, 55%, 0.30)`);
+      fGrad.addColorStop(1.0, `hsla(${(hueBase + 310) % 360}, 90%, 64%, 0.30)`);
+      fillStyle = fGrad;
+
+      const sGrad = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+      sGrad.addColorStop(0.0, `hsl(${(hueBase + 340) % 360}, 92%, 56%)`);
+      sGrad.addColorStop(0.28, `hsl(${(hueBase + 42) % 360}, 95%, 48%)`);
+      sGrad.addColorStop(0.56, `hsl(${(hueBase + 120) % 360}, 72%, 44%)`);
+      sGrad.addColorStop(0.82, `hsl(${(hueBase + 198) % 360}, 92%, 48%)`);
+      sGrad.addColorStop(1.0, `hsl(${(hueBase + 340) % 360}, 92%, 56%)`);
+      strokeStyle = sGrad;
+    } else {
+      fillStyle = isDepleted
+        ? 'rgba(148, 163, 184, 0.2)'
+        : theme
+          ? theme.warpFill
+          : BOARD_COLORS.anyWarpFill;
+      strokeStyle = isDepleted
+        ? '#94A3B8'
+        : theme
+          ? theme.warpStroke
+          : BOARD_COLORS.anyWarpStroke;
+    }
 
     const pad = Math.max(2, cs * 0.08);
     const radius = Math.max(4, cs * 0.22);
@@ -411,7 +452,7 @@ export function renderGameState(
       const x1 = ox + (c.x + 1) * cs - (hasR ? 0 : pad);
       const y1 = oy + (c.y + 1) * cs - (hasB ? 0 : pad);
 
-      ctx.fillStyle = fill;
+      ctx.fillStyle = fillStyle;
       drawRoundedRectPath(
         ctx,
         x0,
@@ -426,8 +467,8 @@ export function renderGameState(
       ctx.fill();
 
       // Animated dashed outer border along exposed warp edges
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = Math.max(2, cs * 0.065);
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = Math.max(2, cs * 0.068);
       ctx.setLineDash([Math.max(3, cs * 0.14), Math.max(2, cs * 0.1)]);
       ctx.lineDashOffset = -time * 18;
       ctx.beginPath();
@@ -449,7 +490,7 @@ export function renderGameState(
       }
       ctx.stroke();
 
-      // Subtle swirling portal emblem inside each warp cell
+      // Swirling portal emblem inside each warp cell
       ctx.setLineDash([]);
       if (!isDepleted) {
         const cx = ox + (c.x + 0.5) * cs;
@@ -458,15 +499,33 @@ export function renderGameState(
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(time * 1.4 + (c.x + c.y) * 0.4);
-        ctx.strokeStyle = stroke;
-        ctx.globalAlpha = 0.45;
-        ctx.lineWidth = Math.max(1.5, cs * 0.045);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 1.35);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.5, Math.PI, Math.PI * 2.2);
-        ctx.stroke();
+        ctx.lineWidth = Math.max(1.5, cs * 0.048);
+        ctx.lineCap = 'round';
+        if (isRainbow) {
+          // Distinct 3-color rainbow pinwheel swirl
+          const swirlColors = ['#FF4F8B', '#F59E0B', '#0EA5E9'];
+          ctx.globalAlpha = 0.72;
+          for (let s = 0; s < 3; s++) {
+            const a0 = (s * Math.PI * 2) / 3;
+            ctx.strokeStyle = swirlColors[s];
+            ctx.beginPath();
+            ctx.arc(0, 0, r, a0, a0 + Math.PI * 0.46);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = '#52B82E';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.48, 0, Math.PI * 1.25);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = strokeStyle;
+          ctx.globalAlpha = 0.45;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 1.35);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.5, Math.PI, Math.PI * 2.2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -476,7 +535,7 @@ export function renderGameState(
       const c = wz.cells[0];
       const bx = ox + (c.x + 0.82) * cs;
       const by = oy + (c.y + 0.2) * cs;
-      ctx.fillStyle = stroke;
+      ctx.fillStyle = badgeFill;
       ctx.beginPath();
       ctx.arc(bx, by, Math.max(7, cs * 0.18), 0, Math.PI * 2);
       ctx.fill();
