@@ -1,12 +1,14 @@
 import { GAME_CONFIG } from '../config';
 import { createGameState, stepGame } from '../core/engine';
 import { StateHistory } from '../core/history';
+import { findEmptyFloorPath, getAdjacentJellyPushDir } from '../core/pathfinding';
 import { Direction, LevelData, StepEvent } from '../core/types';
 import { MAIN_STAGES } from '../levels/stages';
 import { TUTORIAL_STAGES } from '../levels/tutorials';
 import { sound } from '../render/audio';
 import { JELLY_THEMES } from '../render/palette';
 import {
+  BoardMetrics,
   createRenderAnimState,
   RenderAnimState,
   renderGameState,
@@ -349,14 +351,31 @@ export class GameApp {
 
     gridPanel.appendChild(grid);
 
-    // Preview panel
+    // Preview panel (Header bar with Stage ID + Play button on top, unobstructed Canvas below)
     const previewPanel = document.createElement('section');
     previewPanel.className = 'select-preview-panel';
 
-    const previewHeading = document.createElement('h2');
-    previewHeading.className = 'panel-heading';
-    previewHeading.textContent = 'ステージプレビュー';
-    previewPanel.appendChild(previewHeading);
+    const previewHeader = document.createElement('div');
+    previewHeader.className = 'preview-header';
+
+    const previewInfo = document.createElement('div');
+    previewInfo.className = 'preview-info';
+    const previewName = document.createElement('h3');
+    previewName.className = 'preview-name';
+    const previewBest = document.createElement('span');
+    previewBest.className = 'preview-best';
+    previewInfo.append(previewName, previewBest);
+
+    const btnPlay = document.createElement('button');
+    btnPlay.className = 'btn btn-primary preview-play-btn';
+    btnPlay.textContent = '▶ プレイ';
+    btnPlay.addEventListener('click', () => {
+      sound.playClick();
+      this.setScreen({ kind: 'play', stageIdx: selectedIdx });
+    });
+
+    previewHeader.append(previewInfo, btnPlay);
+    previewPanel.appendChild(previewHeader);
 
     const canvasWrap = document.createElement('div');
     canvasWrap.className = 'preview-canvas-wrap';
@@ -364,30 +383,6 @@ export class GameApp {
     previewCanvas.className = 'preview-canvas';
     canvasWrap.appendChild(previewCanvas);
     previewPanel.appendChild(canvasWrap);
-
-    const meta = document.createElement('div');
-    meta.className = 'preview-meta';
-
-    const titleRow = document.createElement('div');
-    titleRow.className = 'preview-title-row';
-    const previewName = document.createElement('h3');
-    previewName.className = 'preview-name';
-    const previewBest = document.createElement('span');
-    previewBest.className = 'preview-best';
-    titleRow.appendChild(previewName);
-    titleRow.appendChild(previewBest);
-
-    const btnPlay = document.createElement('button');
-    btnPlay.className = 'btn btn-primary';
-    btnPlay.textContent = '▶ このステージをプレイ';
-    btnPlay.addEventListener('click', () => {
-      sound.playClick();
-      this.setScreen({ kind: 'play', stageIdx: selectedIdx });
-    });
-
-    meta.appendChild(titleRow);
-    meta.appendChild(btnPlay);
-    previewPanel.appendChild(meta);
 
     body.appendChild(gridPanel);
     body.appendChild(previewPanel);
@@ -419,9 +414,10 @@ export class GameApp {
       const rec = this.progress[stage.id];
       previewName.textContent = `STAGE ${stage.id}`;
       previewBest.textContent = rec?.cleared
-        ? `★ CLEAR（ベスト ${rec.bestMoves ?? '-'} 手）`
-        : '';
-      drawPreview();
+        ? `★ CLEAR (${rec.bestMoves ?? '-'}手)`
+        : '未クリア';
+      previewBest.classList.toggle('cleared', Boolean(rec?.cleared));
+      requestAnimationFrame(drawPreview);
     };
 
     updateSelection();
@@ -596,7 +592,7 @@ export class GameApp {
     const pcHint = document.createElement('div');
     pcHint.className = 'pc-hint';
     pcHint.textContent =
-      '操作：矢印 / WASD（スワイプ可） ・ Z：もどす ・ Y：すすむ ・ R：リセット';
+      '操作：矢印 / WASD / クリック移動＆隣接ゼリー押し ・ Z：もどす ・ Y：すすむ ・ R：リセット';
     shell.appendChild(pcHint);
 
     this.root.appendChild(shell);
@@ -755,7 +751,33 @@ export class GameApp {
       boardArea.appendChild(overlay);
     };
 
-    const handleMove = (dir: Direction) => {
+    let lastBoardMetrics: BoardMetrics | null = null;
+    let autoWalkQueue: Direction[] = [];
+    let autoWalkTimer: number | null = null;
+
+    const cancelAutoWalk = () => {
+      autoWalkQueue = [];
+      if (autoWalkTimer !== null) {
+        window.clearTimeout(autoWalkTimer);
+        autoWalkTimer = null;
+      }
+    };
+
+    const runNextAutoWalkStep = () => {
+      autoWalkTimer = null;
+      if (autoWalkQueue.length === 0) return;
+      if (history.current.cleared || history.current.failed) {
+        cancelAutoWalk();
+        return;
+      }
+      const nextDir = autoWalkQueue.shift()!;
+      executeMove(nextDir);
+      if (autoWalkQueue.length > 0 && !history.current.cleared && !history.current.failed) {
+        autoWalkTimer = window.setTimeout(runNextAutoWalkStep, 75);
+      }
+    };
+
+    const executeMove = (dir: Direction) => {
       if (history.current.cleared || history.current.failed) return;
       const res = stepGame(history.current, dir);
       triggerStepAnimations(anim, res.events, history.current.map.width);
@@ -772,8 +794,43 @@ export class GameApp {
       }
     };
 
+    const handleMove = (dir: Direction) => {
+      cancelAutoWalk();
+      executeMove(dir);
+    };
+
+    const handleCanvasTap = (clientX: number, clientY: number) => {
+      if (history.current.cleared || history.current.failed || !lastBoardMetrics) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const gx = Math.floor((x - lastBoardMetrics.offsetX) / lastBoardMetrics.cellSize);
+      const gy = Math.floor((y - lastBoardMetrics.offsetY) / lastBoardMetrics.cellSize);
+      const { width, height } = history.current.map;
+      if (gx < 0 || gy < 0 || gx >= width || gy >= height) return;
+
+      cancelAutoWalk();
+
+      const target = { x: gx, y: gy };
+
+      // 1. If tapped an orthogonally adjacent jelly -> push it directly!
+      const pushDir = getAdjacentJellyPushDir(history.current, target);
+      if (pushDir) {
+        executeMove(pushDir);
+        return;
+      }
+
+      // 2. If tapped a reachable empty floor cell -> auto-walk along shortest path without pushing jellies!
+      const walkPath = findEmptyFloorPath(history.current, target);
+      if (walkPath && walkPath.length > 0) {
+        autoWalkQueue = walkPath;
+        runNextAutoWalkStep();
+      }
+    };
+
     const handleUndo = () => {
       if (clearOverlayShown) return;
+      cancelAutoWalk();
       const prev = history.undo();
       if (prev) {
         removeOverlays();
@@ -787,6 +844,7 @@ export class GameApp {
 
     const handleRedo = () => {
       if (clearOverlayShown) return;
+      cancelAutoWalk();
       const next = history.redo();
       if (next) {
         removeOverlays();
@@ -804,6 +862,7 @@ export class GameApp {
     };
 
     const handleReset = () => {
+      cancelAutoWalk();
       removeOverlays();
       history.reset();
       anim.move = null;
@@ -818,12 +877,13 @@ export class GameApp {
     btnRedo.addEventListener('click', handleRedo);
     btnReset.addEventListener('click', handleReset);
 
-    // Attach swipe input ONLY to the canvas so overlay buttons receive clicks cleanly
+    // Attach swipe & tap input ONLY to the canvas so overlay buttons receive clicks cleanly
     const detachInput = attachPlayInput(canvas, {
       onMove: handleMove,
       onUndo: handleUndo,
       onRedo: handleRedo,
       onReset: handleReset,
+      onTap: handleCanvasTap,
     });
 
     // Render loop
@@ -848,7 +908,10 @@ export class GameApp {
         if (ctx) {
           ctx.save();
           ctx.scale(dpr, dpr);
-          renderGameState(ctx, history.current, cssW, cssH, { anim, padding: 10 });
+          lastBoardMetrics = renderGameState(ctx, history.current, cssW, cssH, {
+            anim,
+            padding: 10,
+          });
           ctx.restore();
         }
       }
@@ -857,6 +920,7 @@ export class GameApp {
     rafId = requestAnimationFrame(renderLoop);
 
     this.cleanupScreen = () => {
+      cancelAutoWalk();
       cancelAnimationFrame(rafId);
       detachInput();
     };

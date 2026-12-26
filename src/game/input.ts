@@ -5,10 +5,12 @@ export interface InputCallbacks {
   onUndo: () => void;
   onRedo: () => void;
   onReset: () => void;
+  /** Called on a clean click or tap on the canvas (not a swipe) */
+  onTap?: (clientX: number, clientY: number) => void;
 }
 
 /**
- * Attach keyboard (Arrow/WASD/Z/R) and touch swipe input handlers.
+ * Attach keyboard (Arrow/WASD/Z/Y/R), touch swipe, and click/tap input handlers.
  * Returns a cleanup function.
  */
 export function attachPlayInput(
@@ -78,9 +80,13 @@ export function attachPlayInput(
   };
 
   let touchActive = false;
+  let startX = 0;
+  let startY = 0;
   let anchorX = 0;
   let anchorY = 0;
+  let swiped = false;
   const SWIPE_THRESHOLD = 28;
+  const TAP_MAX_DRIFT = 14;
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -89,6 +95,9 @@ export function attachPlayInput(
       return;
     }
     touchActive = true;
+    swiped = false;
+    startX = e.clientX;
+    startY = e.clientY;
     anchorX = e.clientX;
     anchorY = e.clientY;
     try {
@@ -106,6 +115,7 @@ export function attachPlayInput(
     const absY = Math.abs(dy);
     if (Math.max(absX, absY) < SWIPE_THRESHOLD) return;
 
+    swiped = true;
     const dir: Direction =
       absX > absY ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
     callbacks.onMove(dir);
@@ -114,21 +124,33 @@ export function attachPlayInput(
     anchorY = e.clientY;
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: PointerEvent) => {
+    if (!touchActive) return;
     touchActive = false;
+    if (!swiped && callbacks.onTap) {
+      const drift = Math.hypot(e.clientX - startX, e.clientY - startY);
+      if (drift <= TAP_MAX_DRIFT) {
+        callbacks.onTap(e.clientX, e.clientY);
+      }
+    }
+  };
+
+  const onPointerCancel = () => {
+    touchActive = false;
+    swiped = false;
   };
 
   window.addEventListener('keydown', onKeyDown);
   swipeTarget.addEventListener('pointerdown', onPointerDown);
   swipeTarget.addEventListener('pointermove', onPointerMove);
   swipeTarget.addEventListener('pointerup', onPointerUp);
-  swipeTarget.addEventListener('pointercancel', onPointerUp);
+  swipeTarget.addEventListener('pointercancel', onPointerCancel);
 
   return () => {
     window.removeEventListener('keydown', onKeyDown);
     swipeTarget.removeEventListener('pointerdown', onPointerDown);
     swipeTarget.removeEventListener('pointermove', onPointerMove);
     swipeTarget.removeEventListener('pointerup', onPointerUp);
-    swipeTarget.removeEventListener('pointercancel', onPointerUp);
+    swipeTarget.removeEventListener('pointercancel', onPointerCancel);
   };
 }

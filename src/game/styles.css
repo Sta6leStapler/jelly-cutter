@@ -238,13 +238,12 @@ button {
   white-space: nowrap;
 }
 
-/* ===== Stage Select Screen ===== */
+/* ===== Stage Select Screen (Pure Flexbox — zero overlap on any viewport) ===== */
 .select-body {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
+  flex-direction: row;
   gap: 16px;
   padding: 16px;
   max-width: 1040px;
@@ -253,23 +252,38 @@ button {
   overflow: hidden;
 }
 
-.select-grid-panel,
-.select-preview-panel {
+.select-grid-panel {
+  flex: 1 1 52%;
+  min-width: 0;
+  min-height: 0;
   background: var(--card-bg);
   border: 2px solid var(--card-border);
-  border-radius: 24px;
+  border-radius: 22px;
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  overflow: hidden;
+}
+
+.select-preview-panel {
+  flex: 1 1 48%;
   min-width: 0;
+  min-height: 0;
+  background: var(--card-bg);
+  border: 2px solid var(--card-border);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   overflow: hidden;
 }
 
 .panel-heading {
-  margin: 0 0 12px;
-  font-size: 0.95rem;
+  margin: 0 0 10px;
+  font-size: 0.92rem;
   font-weight: 800;
   color: var(--muted);
   display: flex;
@@ -279,23 +293,23 @@ button {
 }
 
 .stage-grid {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
   align-content: start;
   gap: 10px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 2px 8px;
+  padding: 4px 2px 10px;
 }
 
 .stage-card {
   position: relative;
   background: #fffaf3;
   border: 3px solid #ecd9c4;
-  border-radius: 18px;
-  padding: 14px 8px 12px;
+  border-radius: 16px;
+  padding: 12px 6px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -317,13 +331,13 @@ button {
 }
 
 .stage-card-id {
-  font-size: 1.25rem;
+  font-size: 1.18rem;
   font-weight: 900;
   letter-spacing: 0.02em;
 }
 
 .stage-card-clear {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 900;
   letter-spacing: 0.06em;
   color: #fff;
@@ -334,10 +348,52 @@ button {
 }
 
 .stage-card-placeholder {
-  height: 19px;
-  font-size: 0.7rem;
+  height: 18px;
+  font-size: 0.68rem;
   color: #b7a99a;
   font-weight: 700;
+}
+
+/* Preview header bar: Stage ID + Clear badge on left, Play CTA button on right */
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-bottom: 4px;
+}
+
+.preview-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.preview-name {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.preview-best {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.preview-best.cleared {
+  color: var(--lime-dark);
+}
+
+.preview-play-btn {
+  padding: 10px 20px;
+  font-size: 1rem;
+  border-radius: 15px;
+  flex-shrink: 0;
 }
 
 .preview-canvas-wrap {
@@ -346,7 +402,7 @@ button {
   min-height: 0;
   width: 100%;
   background: #fff9f0;
-  border-radius: 18px;
+  border-radius: 16px;
   border: 2px dashed #edd9c2;
   overflow: hidden;
 }
@@ -357,41 +413,6 @@ button {
   width: calc(100% - 12px);
   height: calc(100% - 12px);
   display: block;
-}
-
-.preview-meta {
-  margin-top: 12px;
-  padding-bottom: 5px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.preview-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.preview-name {
-  margin: 0;
-  font-size: 1.18rem;
-  font-weight: 900;
-}
-
-.preview-desc {
-  margin: 0;
-  font-size: 0.88rem;
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.preview-best {
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: var(--lime-dark);
 }
 
 /* ===== Play & Tutorial Screen ===== */
@@ -494,6 +515,7 @@ button {
   height: 100%;
   display: block;
   touch-action: none;
+  cursor: pointer;
 }
 
 /* Controls area (mobile D-Pad + quick actions) */
@@ -657,22 +679,27 @@ button {
   }
 }
 
-/* ===== Responsive Layout for Mobile Portrait (iPhone / Android) ===== */
-@media (max-width: 760px) and (orientation: portrait) {
+/* ===== Responsive Layout for Mobile Portrait / Narrow Screens ===== */
+@media (max-width: 760px) {
   .select-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 46%) minmax(0, 1fr);
+    flex-direction: column;
     gap: 10px;
     padding: 10px;
   }
 
   .select-preview-panel {
     order: -1;
+    flex: 0 0 44%;
+    min-height: 190px;
+    max-height: 300px;
     padding: 10px 12px;
+    gap: 8px;
     border-radius: 18px;
   }
 
   .select-grid-panel {
+    flex: 1 1 0;
+    min-height: 0;
     padding: 10px 12px;
     border-radius: 18px;
   }
@@ -683,30 +710,26 @@ button {
   }
 
   .stage-grid {
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
     gap: 8px;
   }
 
   .stage-card {
-    padding: 10px 6px 8px;
+    padding: 9px 4px 7px;
+    border-radius: 14px;
   }
 
   .stage-card-id {
-    font-size: 1.05rem;
-  }
-
-  .preview-meta {
-    margin-top: 8px;
-    gap: 6px;
+    font-size: 1.02rem;
   }
 
   .preview-name {
-    font-size: 0.98rem;
+    font-size: 1rem;
   }
 
-  .preview-meta .btn {
-    padding: 10px 16px;
-    font-size: 0.95rem;
+  .preview-play-btn {
+    padding: 9px 16px;
+    font-size: 0.92rem;
   }
 
   .play-shell {
@@ -820,16 +843,28 @@ button {
 
   /* Stage select: always side-by-side 2-column in landscape */
   .select-body {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    grid-template-rows: minmax(0, 1fr);
+    flex-direction: row;
     gap: 10px;
     padding: 8px 12px;
     max-width: 100%;
   }
 
-  .select-grid-panel,
-  .select-preview-panel {
+  .select-grid-panel {
+    order: 0;
+    flex: 1 1 54%;
+    min-height: 0;
     padding: 10px 12px;
+    border-radius: 18px;
+  }
+
+  .select-preview-panel {
+    order: 1;
+    flex: 1 1 46%;
+    min-height: 0;
+    max-height: none;
+    height: auto;
+    padding: 10px 12px;
+    gap: 6px;
     border-radius: 18px;
   }
 
@@ -839,35 +874,30 @@ button {
   }
 
   .stage-grid {
-    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
     gap: 6px;
   }
 
   .stage-card {
-    padding: 8px 4px 6px;
-    border-radius: 14px;
+    padding: 7px 4px 6px;
+    border-radius: 12px;
   }
 
   .stage-card-id {
-    font-size: 0.96rem;
-  }
-
-  .preview-canvas-wrap {
-    min-height: 0;
-  }
-
-  .preview-meta {
-    margin-top: 6px;
-    gap: 5px;
+    font-size: 0.94rem;
   }
 
   .preview-name {
-    font-size: 0.92rem;
+    font-size: 0.94rem;
   }
 
-  .preview-meta .btn {
-    padding: 8px 12px;
-    font-size: 0.88rem;
+  .preview-best {
+    font-size: 0.72rem;
+  }
+
+  .preview-play-btn {
+    padding: 7px 14px;
+    font-size: 0.86rem;
   }
 
   /* Gameplay & Tutorial: Canvas on left, D-Pad & actions on right */
