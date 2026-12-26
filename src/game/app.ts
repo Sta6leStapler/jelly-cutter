@@ -396,8 +396,8 @@ export class GameApp {
     const drawPreview = () => {
       const stage = MAIN_STAGES[selectedIdx];
       const dpr = window.devicePixelRatio || 1;
-      const cssW = canvasWrap.clientWidth - 12;
-      const cssH = canvasWrap.clientHeight - 12;
+      const cssW = Math.floor(previewCanvas.clientWidth);
+      const cssH = Math.floor(previewCanvas.clientHeight);
       if (cssW <= 0 || cssH <= 0) return;
 
       previewCanvas.width = Math.round(cssW * dpr);
@@ -407,7 +407,7 @@ export class GameApp {
 
       ctx.save();
       ctx.scale(dpr, dpr);
-      renderGameState(ctx, createGameState(stage), cssW, cssH, { padding: 8 });
+      renderGameState(ctx, createGameState(stage), cssW, cssH, { padding: 6 });
       ctx.restore();
     };
 
